@@ -46,6 +46,8 @@ PLATFORMS: list[Platform] = [
 
 LuvLinkConfigEntry: TypeAlias = ConfigEntry[LuvLinkCoordinator]
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
 SERVICE_SEND_GROUP_SIGNAL_SCHEMA = vol.Schema(
     {
         vol.Optional(ATTR_GROUP_ID): cv.string,
