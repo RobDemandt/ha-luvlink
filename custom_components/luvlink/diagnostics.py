@@ -1,0 +1,41 @@
+"""Diagnostics support for LuvLink."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from typing import Any
+
+from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
+from homeassistant.core import HomeAssistant
+
+from . import LuvLinkConfigEntry
+from .const import CONF_TOKEN
+
+TO_REDACT = {
+    CONF_EMAIL,
+    CONF_PASSWORD,
+    CONF_TOKEN,
+    "mac",
+    "wifi",
+    "location",
+    "sender_name",
+}
+
+
+async def async_get_config_entry_diagnostics(
+    hass: HomeAssistant, entry: LuvLinkConfigEntry
+) -> dict[str, Any]:
+    """Return diagnostics for a config entry with sensitive fields redacted."""
+    coordinator = entry.runtime_data
+    groups_dump = {
+        gid: asdict(group) for gid, group in coordinator.data.groups.items()
+    }
+    return async_redact_data(
+        {
+            "entry_data": dict(entry.data),
+            "entry_options": dict(entry.options),
+            "groups": groups_dump,
+        },
+        TO_REDACT,
+    )

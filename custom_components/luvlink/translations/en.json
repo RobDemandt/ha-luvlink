@@ -1,0 +1,88 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to LuvLink",
+        "description": "Sign in with your LuvLink mobile app email and password.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate LuvLink",
+        "description": "Your LuvLink session for {email} expired. Please enter your password to reconnect.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Unable to reach the LuvLink cloud server. Please try again.",
+      "invalid_auth": "Invalid email or password.",
+      "unknown": "An unexpected error occurred."
+    },
+    "abort": {
+      "already_configured": "This LuvLink account is already configured.",
+      "reauth_successful": "Re-authentication was successful."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "LuvLink Options",
+        "description": "Configure how often Home Assistant checks for updates and whether to keep a real-time WebSocket connection open.",
+        "data": {
+          "scan_interval": "Polling interval (seconds)",
+          "enable_websocket": "Enable real-time Socket.IO listener"
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "online": {
+        "name": "Online"
+      }
+    },
+    "event": {
+      "last_signal": {
+        "name": "Last signal",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "group_signal": "Group signal",
+              "lamp_signal": "Lamp signal"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "last_signal_label": {
+        "name": "Last signal"
+      },
+      "last_sender": {
+        "name": "Last sender"
+      },
+      "last_triggered": {
+        "name": "Last triggered"
+      },
+      "default_color": {
+        "name": "Default color"
+      },
+      "firmware_version": {
+        "name": "Firmware version"
+      },
+      "brightness": {
+        "name": "Brightness"
+      },
+      "fadeout_time": {
+        "name": "Fadeout time"
+      },
+      "last_seen": {
+        "name": "Last seen"
+      }
+    }
+  }
+}

@@ -1,0 +1,109 @@
+send_group_signal:
+  name: Send group signal
+  description: Trigger all LuvLink lamps in a group with a color or configured secret color.
+  fields:
+    group_id:
+      name: Group ID
+      description: LuvLink group topic ID (optional if you only have one group).
+      required: false
+      example: "my_group_id"
+      selector:
+        text:
+    secret_color:
+      name: Secret color
+      description: Name of a configured Secret Color in this group (e.g. "Love you!", "Miss you!").
+      required: false
+      example: "Love you!"
+      selector:
+        text:
+    rgb_color:
+      name: RGB color
+      description: Color to send (converted to LuvLink hue/saturation).
+      required: false
+      selector:
+        color_rgb:
+    color:
+      name: Hue (0-255)
+      description: Raw LuvLink 8-bit HSV hue (0-255). Used if secret_color and rgb_color are omitted.
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: slider
+    saturation:
+      name: Saturation (0-255)
+      description: Raw LuvLink saturation (0-255, default 255).
+      required: false
+      default: 255
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: slider
+    description:
+      name: Description
+      description: Optional notification label sent with the signal.
+      required: false
+      example: "Thinking of you!"
+      selector:
+        text:
+    pattern:
+      name: Pattern
+      description: Lamp lighting pattern ID (default 1).
+      required: false
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: box
+
+send_lamp_signal:
+  name: Send lamp signal
+  description: Trigger a single LuvLink lamp without triggering other lamps in the group.
+  fields:
+    lamp_id:
+      name: Lamp ID
+      description: Numeric LuvLink lamp ID (optional if you only own one lamp).
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 999999999
+          mode: box
+    rgb_color:
+      name: RGB color
+      description: Color to send to the lamp.
+      required: false
+      selector:
+        color_rgb:
+    color:
+      name: Hue (0-255)
+      description: Raw LuvLink 8-bit HSV hue (0-255). Defaults to the lamp's default color if omitted.
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: slider
+    saturation:
+      name: Saturation (0-255)
+      description: Raw LuvLink saturation (0-255, default 255).
+      required: false
+      default: 255
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: slider
+    pattern:
+      name: Pattern
+      description: Lamp lighting pattern ID (default 1).
+      required: false
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: box

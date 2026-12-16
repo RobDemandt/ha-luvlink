@@ -1,0 +1,12 @@
+{
+  "domain": "luvlink",
+  "name": "LuvLink",
+  "codeowners": ["@RobDemandt"],
+  "config_flow": true,
+  "documentation": "https://github.com/RobDemandt/ha-luvlink",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/RobDemandt/ha-luvlink/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}
