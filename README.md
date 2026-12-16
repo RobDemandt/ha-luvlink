@@ -4,6 +4,7 @@
 [![Validate with HACS](https://github.com/RobDemandt/ha-luvlink/actions/workflows/hacs.yaml/badge.svg)](https://github.com/RobDemandt/ha-luvlink/actions/workflows/hacs.yaml)
 [![Validate with Hassfest](https://github.com/RobDemandt/ha-luvlink/actions/workflows/hassfest.yaml/badge.svg)](https://github.com/RobDemandt/ha-luvlink/actions/workflows/hassfest.yaml)
 [![Run Tests](https://github.com/RobDemandt/ha-luvlink/actions/workflows/tests.yaml/badge.svg)](https://github.com/RobDemandt/ha-luvlink/actions/workflows/tests.yaml)
+[![Donate via PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?logo=paypal&logoColor=white)](https://www.paypal.com/donate/?business=BZZYWAA958PNE&no_recurring=1&item_name=Home+Assistant+LuvLink+Integration+Work&currency_code=EUR)
 
 A custom [Home Assistant](https://www.home-assistant.io/) integration for **LuvLink Friendship Lamps** (installable via HACS). Detect when your lamp or group receives a signal, see who sent it and which Secret Color meaning was triggered, and trigger your lamp or group directly from Home Assistant dashboards and automations.
 
@@ -207,6 +208,14 @@ action:
 - **New Secret Colors:** If you add or rename Secret Colors in the LuvLink mobile app, reload the LuvLink integration in Home Assistant to create/update the corresponding `button` entities.
 - **Sign in with Apple / Google:** Only email + password LuvLink accounts are currently supported.
 - **Diagnostics:** If you open a GitHub issue, please attach the integration diagnostics (**Settings → Devices & Services → LuvLink → Download diagnostics**). Sensitive fields (email, token, MAC, Wi-Fi name, location, sender names) are automatically redacted.
+
+---
+
+## Support
+
+If you find this integration helpful and would like to support its development, donations via PayPal are greatly appreciated:
+
+[![Donate with PayPal](https://www.paypalobjects.com/en_US/i/btn/btn_donateCC_LG.gif)](https://www.paypal.com/donate/?business=BZZYWAA958PNE&no_recurring=1&item_name=Home+Assistant+LuvLink+Integration+Work&currency_code=EUR)
 
 ---
 
