@@ -8,6 +8,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -34,11 +35,12 @@ async def async_setup_entry(
 class LuvLinkLampOnlineBinarySensor(
     CoordinatorEntity[LuvLinkCoordinator], BinarySensorEntity
 ):
-    """Binary sensor representing whether a LuvLink lamp is online."""
+    """Diagnostic binary sensor representing debounced cloud online status."""
 
     _attr_has_entity_name = True
     _attr_translation_key = "online"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator: LuvLinkCoordinator, lamp_id: int) -> None:
         super().__init__(coordinator)
@@ -59,18 +61,21 @@ class LuvLinkLampOnlineBinarySensor(
 
     @property
     def is_on(self) -> bool | None:
-        lamp = self._lamp
-        return lamp.is_online if lamp is not None else None
+        return self.coordinator.is_lamp_online(self._lamp_id)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         lamp = self._lamp
         if lamp is None:
             return {}
-        return {
+        attrs: dict[str, Any] = {
             "lamp_id": lamp.id,
             "group_id": lamp.group_id,
             "mac": lamp.mac,
             "owned": lamp.owned,
             "location": lamp.location or None,
+            "cloud_is_online": lamp.is_online,
         }
+        if lamp.details and lamp.details.last_seen:
+            attrs["last_seen"] = lamp.details.last_seen.isoformat()
+        return attrs

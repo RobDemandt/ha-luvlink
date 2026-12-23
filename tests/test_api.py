@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 import importlib.util
 import json
@@ -10,6 +11,7 @@ import sys
 import types
 from typing import Any
 
+import aiohttp
 import pytest
 
 COMPONENT_DIR = (
@@ -305,3 +307,133 @@ async def test_socket_frame_filtering():
     await listener._handle_event_frame("not-json")
 
     assert received == [("AABBCCDDEEFF", 13)]
+
+
+class _SequentialFakeSession:
+    """Fake aiohttp session returning a sequence of responses or exceptions."""
+
+    def __init__(self, responses: list[tuple[int, Any] | Exception]) -> None:
+        self._responses = list(responses)
+        self.calls: list[tuple[str, str]] = []
+
+    @asynccontextmanager
+    async def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: dict[str, str] | None = None,
+        json: dict[str, Any] | None = None,
+        timeout: Any = None,
+    ):
+        self.calls.append((method, url))
+        outcome = self._responses.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        status, payload = outcome
+        yield _FakeResponse(status, payload)
+
+
+@pytest.mark.asyncio
+async def test_read_request_retries_once_on_transient_connection_error():
+    session = _SequentialFakeSession(
+        [
+            aiohttp.ClientConnectionError("reset by peer"),
+            (200, {"payload": {"groups": [], "otherGroups": []}, "error": {"status": False}}),
+        ]
+    )
+    client = api.LuvLinkApiClient(session, token="tok", retry_delay=0.0)  # type: ignore[arg-type]
+    groups = await client.get_groups()
+    assert groups == []
+    assert len(session.calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_read_request_retries_once_on_503():
+    session = _SequentialFakeSession(
+        [
+            (503, {"error": "temporarily unavailable"}),
+            (200, {"payload": {"id": 42, "email": "user@example.com"}, "error": {"status": False}}),
+        ]
+    )
+    client = api.LuvLinkApiClient(session, token="tok", retry_delay=0.0)  # type: ignore[arg-type]
+    user = await client.get_me()
+    assert user.id == 42
+    assert len(session.calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_read_request_raises_after_retry_exhausted():
+    session = _SequentialFakeSession(
+        [
+            TimeoutError("timed out"),
+            TimeoutError("timed out again"),
+        ]
+    )
+    client = api.LuvLinkApiClient(session, token="tok", retry_delay=0.0)  # type: ignore[arg-type]
+    with pytest.raises(api.LuvLinkConnectionError):
+        await client.get_groups()
+    assert len(session.calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_auth_error_is_not_retried():
+    session = _SequentialFakeSession(
+        [
+            (401, {"error": {"status": True, "message": "Unauthorized"}}),
+            (200, {"payload": {"groups": []}, "error": {"status": False}}),
+        ]
+    )
+    client = api.LuvLinkApiClient(session, token="expired", retry_delay=0.0)  # type: ignore[arg-type]
+    with pytest.raises(api.LuvLinkAuthError):
+        await client.get_groups()
+    assert len(session.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_write_requests_are_not_retried():
+    session = _SequentialFakeSession(
+        [
+            aiohttp.ClientConnectionError("reset"),
+            (200, {"payload": {}, "error": {"status": False}}),
+        ]
+    )
+    client = api.LuvLinkApiClient(session, token="tok", retry_delay=0.0)  # type: ignore[arg-type]
+    with pytest.raises(api.LuvLinkConnectionError):
+        await client.send_lamp_signal(1001, "grp_abc", color=13)
+    assert len(session.calls) == 1
+
+    session2 = _SequentialFakeSession([TimeoutError("timeout")])
+    client2 = api.LuvLinkApiClient(session2, token="tok", retry_delay=0.0)  # type: ignore[arg-type]
+    with pytest.raises(api.LuvLinkConnectionError):
+        await client2.send_group_signal("grp_abc", color=0)
+    assert len(session2.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_socket_listener_configures_receive_timeout():
+    captured_timeouts: list[Any] = []
+
+    class _FakeWSSession:
+        @asynccontextmanager
+        async def ws_connect(self, url: str, **kwargs: Any):
+            captured_timeouts.append(kwargs.get("timeout"))
+            raise asyncio.CancelledError
+            yield  # pragma: no cover
+
+    async def on_event(mac: str, val: int) -> None:
+        return None
+
+    listener = api.LuvLinkSocketListener(
+        session=_FakeWSSession(),  # type: ignore[arg-type]
+        tracked_macs_provider=set,
+        on_mac_event=on_event,
+    )
+    listener._running = True
+    with pytest.raises(asyncio.CancelledError):
+        await listener._run_loop()
+
+    assert len(captured_timeouts) == 1
+    assert isinstance(captured_timeouts[0], aiohttp.ClientWSTimeout)
+    assert captured_timeouts[0].ws_receive == 60.0
+    assert captured_timeouts[0].ws_close == 10.0

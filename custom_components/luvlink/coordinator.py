@@ -5,9 +5,10 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields, is_dataclass
-from typing import Any
 from datetime import timedelta
 import logging
+import time
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -33,6 +34,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     MANUFACTURER,
+    OFFLINE_GRACE_SECONDS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -75,6 +77,45 @@ class LuvLinkCoordinator(DataUpdateCoordinator[LuvLinkData]):
         self._signal_listeners: list[SignalCallback] = []
         self._socket_listener: LuvLinkSocketListener | None = None
         self._debounce_task: asyncio.Task[None] | None = None
+        self._effective_online: dict[int, bool] = {}
+        self._offline_since: dict[int, float] = {}
+        self._monotonic: Callable[[], float] = time.monotonic
+
+    def is_lamp_online(self, lamp_id: int) -> bool | None:
+        """Return the debounced cloud online status for a lamp."""
+        if not self.data or lamp_id not in self.data.lamps:
+            return None
+        if lamp_id in self._effective_online:
+            return self._effective_online[lamp_id]
+        return self.data.lamps[lamp_id].is_online
+
+    def _update_lamp_online_state(self, lamps: dict[int, LuvLinkLamp]) -> None:
+        """Update debounced online status for all lamps.
+
+        LuvLink's cloud isOnline flag frequently flaps false for 5-15s on brief
+        MQTT reconnects. Require OFFLINE_GRACE_SECONDS of continuous offline
+        reports before transitioning a previously online lamp to False.
+        """
+        now = self._monotonic()
+        current_ids = set(lamps)
+
+        for stale_id in list(self._effective_online):
+            if stale_id not in current_ids:
+                self._effective_online.pop(stale_id, None)
+                self._offline_since.pop(stale_id, None)
+
+        for lamp_id, lamp in lamps.items():
+            if lamp.is_online:
+                self._offline_since.pop(lamp_id, None)
+                self._effective_online[lamp_id] = True
+                continue
+
+            if self._effective_online.get(lamp_id):
+                offline_since = self._offline_since.setdefault(lamp_id, now)
+                if (now - offline_since) >= OFFLINE_GRACE_SECONDS:
+                    self._effective_online[lamp_id] = False
+            else:
+                self._effective_online[lamp_id] = False
 
     @callback
     def async_add_signal_listener(
@@ -170,15 +211,19 @@ class LuvLinkCoordinator(DataUpdateCoordinator[LuvLinkData]):
         except LuvLinkError as err:
             raise UpdateFailed(f"Error fetching LuvLink groups: {err}") from err
 
+        prev_data = self.data
+
         async def _populate_group(group: LuvLinkGroup) -> None:
+            prev_group = (
+                prev_data.groups.get(group.group_id) if prev_data else None
+            )
             sc_task = self.client.get_secret_colors(group.group_id)
             hist_task = self.client.get_notification_history(group.group_id, limit=20)
+            owned_lamps = [lamp for lamp in group.lamps if lamp.owned]
             detail_tasks = [
                 self.client.get_lamp_details(lamp.id, group.group_id)
-                for lamp in group.lamps
-                if lamp.owned
+                for lamp in owned_lamps
             ]
-            owned_lamps = [lamp for lamp in group.lamps if lamp.owned]
 
             results = await asyncio.gather(
                 sc_task, hist_task, *detail_tasks, return_exceptions=True
@@ -195,6 +240,8 @@ class LuvLinkCoordinator(DataUpdateCoordinator[LuvLinkData]):
                 _LOGGER.debug(
                     "Failed to fetch secret colors for %s: %s", group.group_id, sc_res
                 )
+                if prev_group is not None:
+                    group.secret_colors = list(prev_group.secret_colors)
             else:
                 group.secret_colors = sc_res
 
@@ -204,6 +251,8 @@ class LuvLinkCoordinator(DataUpdateCoordinator[LuvLinkData]):
                     group.group_id,
                     hist_res,
                 )
+                if prev_group is not None:
+                    group.history = list(prev_group.history)
             else:
                 group.history = hist_res
 
@@ -214,6 +263,9 @@ class LuvLinkCoordinator(DataUpdateCoordinator[LuvLinkData]):
                     _LOGGER.debug(
                         "Failed to fetch details for lamp %s: %s", lamp.id, detail_res
                     )
+                    prev_lamp = prev_data.lamps.get(lamp.id) if prev_data else None
+                    if prev_lamp is not None and prev_lamp.details is not None:
+                        lamp.details = prev_lamp.details
                 else:
                     lamp.details = detail_res
 
@@ -233,6 +285,8 @@ class LuvLinkCoordinator(DataUpdateCoordinator[LuvLinkData]):
                 data.lamps[lamp.id] = lamp
             for new_event in self._detect_new_signals(group):
                 pending_callbacks.append((group, new_event))
+
+        self._update_lamp_online_state(data.lamps)
 
         for group, event in pending_callbacks:
             for listener in list(self._signal_listeners):

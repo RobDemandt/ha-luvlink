@@ -31,10 +31,15 @@ async def async_get_config_entry_diagnostics(
     groups_dump = {
         gid: asdict(group) for gid, group in coordinator.data.groups.items()
     }
+    debounced_online = {
+        str(lamp_id): coordinator.is_lamp_online(lamp_id)
+        for lamp_id in coordinator.data.lamps
+    }
     return async_redact_data(
         {
             "entry_data": dict(entry.data),
             "entry_options": dict(entry.options),
+            "debounced_online": debounced_online,
             "groups": groups_dump,
         },
         TO_REDACT,

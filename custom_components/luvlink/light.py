@@ -67,8 +67,7 @@ class LuvLinkLampLight(CoordinatorEntity[LuvLinkCoordinator], LightEntity):
 
     @property
     def available(self) -> bool:
-        lamp = self._lamp
-        return super().available and lamp is not None and lamp.is_online
+        return super().available and self._lamp is not None
 
     def _fadeout_minutes(self) -> int:
         lamp = self._lamp

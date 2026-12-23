@@ -24,7 +24,7 @@ A custom [Home Assistant](https://www.home-assistant.io/) integration for **LuvL
   - Exposes a color-wheel **`light` entity** for each lamp you own (triggers only your own lamp so Home Assistant light scenes never accidentally flash someone else's lamp).
   - Provides **`luvlink.send_group_signal`** and **`luvlink.send_lamp_signal`** actions for rich automations.
 - **Lamp Connectivity & Diagnostics:**
-  - Per-lamp `Online` binary sensor plus diagnostic sensors for `Default color`, `Firmware version`, `Brightness`, `Fadeout time`, and `Last seen`.
+  - Per-lamp diagnostic sensors for cloud-reported `Online` status (debounced against brief reconnect flaps), `Default color`, `Firmware version`, `Brightness`, `Fadeout time`, and `Last seen`.
 
 ---
 
@@ -91,13 +91,13 @@ Click **Configure** on the LuvLink integration card to adjust:
 
 | Platform | Entity | Category | Description |
 |---|---|---|---|
-| `binary_sensor` | **Online** | Primary | Whether the lamp is currently online (`connectivity`). |
-| `light` | *(Lamp Name)* | Primary *(owned lamps only)* | Color-wheel control that triggers **only this individual lamp** (does not trigger other lamps in the group). |
+| `light` | *(Lamp Name)* | Primary *(owned lamps only)* | Color-wheel control that triggers **only this individual lamp** (does not trigger other lamps in the group). Remains available regardless of LuvLink's cloud `isOnline` flag. |
+| `binary_sensor` | **Online** | Diagnostic | Debounced cloud-reported online status (`connectivity`, 90-second grace window to suppress brief reconnect flaps). Exposes the raw `cloud_is_online` flag in attributes. |
 | `sensor` | **Default color** | Diagnostic | The lamp's configured default hex color (with `hue`, `saturation`, and `rgb_color` attributes). |
 | `sensor` | **Firmware version** | Diagnostic | Firmware version reported by the lamp. |
 | `sensor` | **Brightness** | Diagnostic *(owned lamps only)* | Configured lamp brightness percentage. |
 | `sensor` | **Fadeout time** | Diagnostic *(owned lamps only)* | Configured auto-fadeout duration in minutes. |
-| `sensor` | **Last seen** | Diagnostic *(owned lamps only)* | Last telemetry timestamp reported by the lamp. |
+| `sensor` | **Last seen** | Diagnostic *(owned lamps only)* | Last cloud telemetry timestamp reported by the lamp (updated on lamp check-in or settings sync, not on every signal). |
 
 ---
 
@@ -203,6 +203,7 @@ action:
 ## Troubleshooting & Limitations
 
 - **Cloud-only:** LuvLink lamps do not expose a local API on your LAN; this integration communicates with `https://app.luvlink.com`.
+- **Lamp shows offline even though it still works:** LuvLink's cloud `isOnline` flag can occasionally get stuck at `false` after a brief Wi-Fi or MQTT reconnect even while the lamp stays connected and sends/receives signals normally. The `light` entity and signal actions remain available regardless of `isOnline`, and the `Online` binary sensor is a debounced diagnostic indicator. Power-cycling the lamp for 15–30 seconds usually resets LuvLink's cloud flag. If you want local Wi-Fi reachability monitoring for your own lamp, use Home Assistant's built-in Ping or router `device_tracker` integration.
 - **Turning a lamp "off":** LuvLink does not provide a remote power-off command—lamps automatically fade out after their configured fadeout duration. Turning off the Home Assistant `light` entity only clears its optimistic "on" state locally.
 - **Historical events on startup:** On Home Assistant restart, the integration seeds its baseline from the latest existing event ID so old signals are **not** re-fired as new automation triggers.
 - **New Secret Colors:** If you add or rename Secret Colors in the LuvLink mobile app, reload the LuvLink integration in Home Assistant to create/update the corresponding `button` entities.

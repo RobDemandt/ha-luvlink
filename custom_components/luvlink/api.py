@@ -14,12 +14,19 @@ from typing import Any
 
 import aiohttp
 
-from .const import API_BASE_URL, DEFAULT_PATTERN, DEFAULT_SATURATION, SOCKET_IO_URL
+from .const import (
+    API_BASE_URL,
+    DEFAULT_PATTERN,
+    DEFAULT_SATURATION,
+    SOCKET_IO_RECEIVE_TIMEOUT,
+    SOCKET_IO_URL,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 _QUOTED_SECRET_RE = re.compile(r'^"([^"]+)"\s+to\b')
-_USER_AGENT = "LuvLink-HomeAssistant/0.1.0"
+_USER_AGENT = "LuvLink-HomeAssistant/0.1.5"
+_RETRYABLE_STATUS_CODES = frozenset({502, 503, 504})
 
 
 class LuvLinkError(Exception):
@@ -294,11 +301,13 @@ class LuvLinkApiClient:
         token: str | None = None,
         base_url: str = API_BASE_URL,
         request_timeout: float = 15.0,
+        retry_delay: float = 1.5,
     ) -> None:
         self._session = session
         self._token = token
         self._base_url = base_url.rstrip("/")
         self._timeout = aiohttp.ClientTimeout(total=request_timeout)
+        self._retry_delay = retry_delay
 
     @property
     def token(self) -> str | None:
@@ -328,34 +337,72 @@ class LuvLinkApiClient:
         *,
         json_body: dict[str, Any] | None = None,
         authenticated: bool = True,
+        retries: int = 0,
     ) -> Any:
         url = f"{self._base_url}{path}"
-        try:
-            async with self._session.request(
-                method,
-                url,
-                headers=self._headers(authenticated=authenticated),
-                json=json_body,
-                timeout=self._timeout,
-            ) as resp:
-                if resp.status in (401, 403):
-                    text = await resp.text()
-                    raise LuvLinkAuthError(
-                        f"Authentication failed ({resp.status}): {text[:200]}"
+        headers = self._headers(authenticated=authenticated)
+        attempts = max(1, retries + 1)
+
+        for attempt in range(attempts):
+            try:
+                async with self._session.request(
+                    method,
+                    url,
+                    headers=headers,
+                    json=json_body,
+                    timeout=self._timeout,
+                ) as resp:
+                    if resp.status in (401, 403):
+                        text = await resp.text()
+                        raise LuvLinkAuthError(
+                            f"Authentication failed ({resp.status}): {text[:200]}"
+                        )
+                    if resp.status in _RETRYABLE_STATUS_CODES:
+                        text = await resp.text()
+                        raise LuvLinkConnectionError(
+                            f"Transient LuvLink HTTP {resp.status} on {path}: {text[:200]}"
+                        )
+                    if resp.status >= 400:
+                        text = await resp.text()
+                        raise LuvLinkError(
+                            f"LuvLink API error ({resp.status}) on {path}: {text[:200]}"
+                        )
+                    try:
+                        data = await resp.json(content_type=None)
+                    except Exception as err:
+                        raise LuvLinkError(
+                            f"Invalid JSON response from {path}"
+                        ) from err
+            except LuvLinkConnectionError:
+                if attempt + 1 < attempts:
+                    _LOGGER.debug(
+                        "Retrying %s %s after transient error (attempt %d/%d)",
+                        method,
+                        path,
+                        attempt + 2,
+                        attempts,
                     )
-                if resp.status >= 400:
-                    text = await resp.text()
-                    raise LuvLinkError(
-                        f"LuvLink API error ({resp.status}) on {path}: {text[:200]}"
+                    if self._retry_delay > 0:
+                        await asyncio.sleep(self._retry_delay)
+                    continue
+                raise
+            except (aiohttp.ClientError, TimeoutError) as err:
+                if attempt + 1 < attempts:
+                    _LOGGER.debug(
+                        "Retrying %s %s after connection error: %s (attempt %d/%d)",
+                        method,
+                        path,
+                        err,
+                        attempt + 2,
+                        attempts,
                     )
-                try:
-                    data = await resp.json(content_type=None)
-                except Exception as err:
-                    raise LuvLinkError(f"Invalid JSON response from {path}") from err
-        except (aiohttp.ClientError, TimeoutError) as err:
-            raise LuvLinkConnectionError(
-                f"Failed to communicate with LuvLink ({path}): {err}"
-            ) from err
+                    if self._retry_delay > 0:
+                        await asyncio.sleep(self._retry_delay)
+                    continue
+                raise LuvLinkConnectionError(
+                    f"Failed to communicate with LuvLink ({path}): {err}"
+                ) from err
+            break
 
         if isinstance(data, dict):
             err_obj = data.get("error")
@@ -385,14 +432,14 @@ class LuvLinkApiClient:
 
     async def get_me(self) -> LuvLinkUser:
         """Fetch the authenticated user profile."""
-        payload = await self._request("GET", "/v1/users/me")
+        payload = await self._request("GET", "/v1/users/me", retries=1)
         if not isinstance(payload, dict):
             raise LuvLinkError("Unexpected /v1/users/me response")
         return LuvLinkUser.from_dict(payload)
 
     async def get_groups(self) -> list[LuvLinkGroup]:
         """Return all groups (owned and joined) and their lamps."""
-        payload = await self._request("GET", "/v1/groups/all")
+        payload = await self._request("GET", "/v1/groups/all", retries=1)
         if not isinstance(payload, dict):
             return []
         raw_groups: list[dict[str, Any]] = []
@@ -415,7 +462,9 @@ class LuvLinkApiClient:
         self, lamp_id: int, group_id: str
     ) -> LuvLinkLampDetails | None:
         """Fetch detailed telemetry and settings for a single lamp."""
-        payload = await self._request("GET", f"/v2/lamps/{lamp_id}/{group_id}")
+        payload = await self._request(
+            "GET", f"/v2/lamps/{lamp_id}/{group_id}", retries=1
+        )
         if not isinstance(payload, dict):
             return None
         details = payload.get("details")
@@ -429,6 +478,7 @@ class LuvLinkApiClient:
             "POST",
             "/v1/users/secretColor/listByTopic",
             json_body={"topic": group_id},
+            retries=1,
         )
         if not isinstance(payload, list):
             return []
@@ -450,6 +500,7 @@ class LuvLinkApiClient:
             "POST",
             f"/v1/notificationHistory/{group_id}/getNotificationHistoryByGroup",
             json_body={"limit": limit, "lastId": last_id},
+            retries=1,
         )
         if not isinstance(payload, dict):
             return []
@@ -548,7 +599,10 @@ class LuvLinkSocketListener:
                     self._url,
                     headers={"Origin": API_BASE_URL, "User-Agent": _USER_AGENT},
                     heartbeat=None,
-                    timeout=aiohttp.ClientWSTimeout(ws_close=10.0),
+                    timeout=aiohttp.ClientWSTimeout(
+                        ws_receive=SOCKET_IO_RECEIVE_TIMEOUT,
+                        ws_close=10.0,
+                    ),
                 ) as ws:
                     backoff = 5.0
                     _LOGGER.debug("Connected to LuvLink Socket.IO stream")
