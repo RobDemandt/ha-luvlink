@@ -11,7 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
@@ -29,6 +29,7 @@ from .const import (
     DEFAULT_PATTERN,
     DEFAULT_SATURATION,
     DOMAIN,
+    MANUFACTURER,
     SERVICE_SEND_GROUP_SIGNAL,
     SERVICE_SEND_LAMP_SIGNAL,
 )
@@ -267,6 +268,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: LuvLinkConfigEntry) -> b
 
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+
+    device_registry = dr.async_get(hass)
+    for group in coordinator.data.groups.values():
+        group_device = device_registry.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            identifiers={(DOMAIN, f"group_{group.group_id}")},
+            name=group.name,
+            manufacturer=MANUFACTURER,
+            model="Friendship Lamp Group",
+        )
+        coordinator.group_device_ids[group.group_id] = group_device.id
 
     await coordinator.async_start_listener()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

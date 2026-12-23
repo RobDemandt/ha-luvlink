@@ -54,7 +54,9 @@ class LuvLinkLampLight(CoordinatorEntity[LuvLinkCoordinator], LightEntity):
         self._lamp_id = lamp_id
         lamp = coordinator.data.lamps[lamp_id]
         self._attr_unique_id = f"lamp_{lamp.mac or lamp.id}_light"
-        self._attr_device_info = lamp_device_info(lamp)
+        self._attr_device_info = lamp_device_info(
+            lamp, coordinator.group_device_ids.get(lamp.group_id)
+        )
         self._optimistic_hs: tuple[float, float] | None = None
         self._optimistic_off: bool = False
         self._last_local_trigger: datetime | None = None

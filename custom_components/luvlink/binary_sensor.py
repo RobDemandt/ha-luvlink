@@ -45,7 +45,9 @@ class LuvLinkLampOnlineBinarySensor(
         self._lamp_id = lamp_id
         lamp = coordinator.data.lamps[lamp_id]
         self._attr_unique_id = f"lamp_{lamp.mac or lamp.id}_online"
-        self._attr_device_info = lamp_device_info(lamp)
+        self._attr_device_info = lamp_device_info(
+            lamp, coordinator.group_device_ids.get(lamp.group_id)
+        )
 
     @property
     def _lamp(self) -> LuvLinkLamp | None:

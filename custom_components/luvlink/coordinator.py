@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 from datetime import timedelta
 import logging
 
@@ -69,6 +70,7 @@ class LuvLinkCoordinator(DataUpdateCoordinator[LuvLinkData]):
             update_interval=timedelta(seconds=scan_interval),
         )
         self.client = client
+        self.group_device_ids: dict[str, str] = {}
         self._last_seen_event_ids: dict[str, int] = {}
         self._signal_listeners: list[SignalCallback] = []
         self._socket_listener: LuvLinkSocketListener | None = None
@@ -252,19 +254,35 @@ def group_device_info(group: LuvLinkGroup) -> DeviceInfo:
     )
 
 
-def lamp_device_info(lamp: LuvLinkLamp) -> DeviceInfo:
+def _supports_via_device_id() -> bool:
+    """Return True if Home Assistant's DeviceInfo accepts via_device_id (HA 2026.8+)."""
+    return any(
+        "via_device_id" in getattr(DeviceInfo, attr, ())
+        for attr in ("__optional_keys__", "__dataclass_fields__", "__annotations__")
+    )
+
+
+def lamp_device_info(
+    lamp: LuvLinkLamp, via_device_id: str | None = None
+) -> DeviceInfo:
     """Build Home Assistant DeviceInfo for a physical LuvLink lamp."""
     connections: set[tuple[str, str]] = set()
     if len(lamp.mac) == 12:
         formatted_mac = ":".join(lamp.mac[i : i + 2] for i in range(0, 12, 2))
         connections.add((dr.CONNECTION_NETWORK_MAC, formatted_mac))
 
-    return DeviceInfo(
-        identifiers={(DOMAIN, f"lamp_{lamp.mac or lamp.id}")},
-        connections=connections,
-        name=lamp.name,
-        manufacturer=MANUFACTURER,
-        model="Friendship Lamp",
-        sw_version=lamp.firmware_version or None,
-        via_device=(DOMAIN, f"group_{lamp.group_id}"),
-    )
+    kwargs: dict[str, Any] = {
+        "identifiers": {(DOMAIN, f"lamp_{lamp.mac or lamp.id}")},
+        "connections": connections,
+        "name": lamp.name,
+        "manufacturer": MANUFACTURER,
+        "model": "Friendship Lamp",
+        "sw_version": lamp.firmware_version or None,
+    }
+    if _supports_via_device_id():
+        if via_device_id:
+            kwargs["via_device_id"] = via_device_id
+    else:
+        kwargs["via_device"] = (DOMAIN, f"group_{lamp.group_id}")
+
+    return DeviceInfo(**kwargs)
