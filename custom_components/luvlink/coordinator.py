@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, is_dataclass
 from typing import Any
 from datetime import timedelta
 import logging
@@ -256,10 +256,9 @@ def group_device_info(group: LuvLinkGroup) -> DeviceInfo:
 
 def _supports_via_device_id() -> bool:
     """Return True if Home Assistant's DeviceInfo accepts via_device_id (HA 2026.8+)."""
-    return any(
-        "via_device_id" in getattr(DeviceInfo, attr, ())
-        for attr in ("__optional_keys__", "__dataclass_fields__", "__annotations__")
-    )
+    if is_dataclass(DeviceInfo):
+        return any(f.name == "via_device_id" for f in fields(DeviceInfo))
+    return "via_device_id" in getattr(DeviceInfo, "__optional_keys__", ())
 
 
 def lamp_device_info(
