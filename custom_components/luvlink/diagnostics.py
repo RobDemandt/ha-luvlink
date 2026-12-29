@@ -10,12 +10,17 @@ from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 
 from . import LuvLinkConfigEntry
-from .const import CONF_TOKEN
+from .const import CONF_TOKEN, CONF_USER_ID
 
 TO_REDACT = {
     CONF_EMAIL,
     CONF_PASSWORD,
     CONF_TOKEN,
+    CONF_USER_ID,
+    "owner_id",
+    "user_id_sent",
+    "name",
+    "description",
     "mac",
     "wifi",
     "location",
