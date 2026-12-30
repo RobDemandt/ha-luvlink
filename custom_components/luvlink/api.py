@@ -25,7 +25,7 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 _QUOTED_SECRET_RE = re.compile(r'^"([^"]+)"\s+to\b')
-_USER_AGENT = "LuvLink-HomeAssistant/0.1.6"
+_USER_AGENT = "LuvLink-HomeAssistant/0.1.7"
 _RETRYABLE_STATUS_CODES = frozenset({502, 503, 504})
 
 
