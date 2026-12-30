@@ -1,6 +1,6 @@
 # LuvLink for Home Assistant
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/integration)
 [![Validate with HACS](https://github.com/RobDemandt/ha-luvlink/actions/workflows/hacs.yaml/badge.svg)](https://github.com/RobDemandt/ha-luvlink/actions/workflows/hacs.yaml)
 [![Validate with Hassfest](https://github.com/RobDemandt/ha-luvlink/actions/workflows/hassfest.yaml/badge.svg)](https://github.com/RobDemandt/ha-luvlink/actions/workflows/hassfest.yaml)
 [![Run Tests](https://github.com/RobDemandt/ha-luvlink/actions/workflows/tests.yaml/badge.svg)](https://github.com/RobDemandt/ha-luvlink/actions/workflows/tests.yaml)
@@ -40,6 +40,21 @@ A custom [Home Assistant](https://www.home-assistant.io/) integration for **LuvL
 
 ### Option 1: HACS (Recommended)
 
+LuvLink is available directly in the official **HACS** store.
+
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=RobDemandt&repository=ha-luvlink&category=integration)
+
+Or install it manually from HACS:
+
+1. Open **HACS** in Home Assistant.
+2. Search for **LuvLink** and select it.
+3. Click **Download**.
+4. **Restart Home Assistant**.
+
+### Option 2: HACS Custom Repository (Backup)
+
+If you prefer to pull directly from this GitHub repository (for example, if the HACS store catalog hasn't refreshed yet):
+
 1. Open **HACS** in Home Assistant.
 2. Click the **three-dots menu** (top right) → **Custom repositories**.
 3. Enter:
@@ -49,7 +64,7 @@ A custom [Home Assistant](https://www.home-assistant.io/) integration for **LuvL
 5. Search for **LuvLink** in HACS and click **Download**.
 6. **Restart Home Assistant**.
 
-### Option 2: Manual Installation
+### Option 3: Manual Installation
 
 1. Download the latest release from [GitHub Releases](https://github.com/RobDemandt/ha-luvlink/releases).
 2. Copy the `custom_components/luvlink` folder into your Home Assistant `config/custom_components/luvlink` directory.
